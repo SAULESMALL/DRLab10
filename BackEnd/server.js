@@ -1,95 +1,156 @@
-// Import the Express framework
+// Import the Express framework used to create the web server
 import express from 'express';
-const app = express();
-const port = 3000;
 
-// Enable CORS so the frontend (React) can communicate with this backend
+// Import the CORS library to allow communication between frontend and backend
 import cors from 'cors';
-app.use(cors());
 
-// Configure additional CORS headers to allow all HTTP methods and custom headers
-app.use(function (req, res, next) {
-  res.header("Access-Control-Allow-Origin", "*");
-  res.header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
-  res.header("Access-Control-Allow-Headers", "Origin, X-Requested-With, Content-Type, Accept");
-  next();
-});
-
-// Middleware for reading incoming request bodies
+// Import body-parser to read JSON and form data sent in requests
 import bodyParser from 'body-parser';
-app.use(bodyParser.urlencoded({ extended: true })); // Support URL-encoded bodies
-app.use(bodyParser.json()); // Support JSON bodies
 
-// Import Mongoose and connect to MongoDB Atlas
+// Import Mongoose to connect and interact with MongoDB
 import mongoose from 'mongoose';
 
-// Connect to your MongoDB Atlas cluster
-mongoose.connect('mongodb+srv://admin:admin@cluster1.tzalbhg.mongodb.net/?appName=Cluster1');
+// Create an instance of the Express application
+const app = express();
 
-// Define the structure (schema) for a movie document
-const movieSchema = new mongoose.Schema({
-  title: String,
-  year: String,
-  poster: String
+// Set the port number the backend server will listen on
+const port = 3000;
+
+
+// Enable CORS middleware so the React app can access this backend
+app.use(cors());
+
+// Add custom headers to allow all origins, methods, and headers in requests
+app.use(function (req, res, next) {
+  res.header("Access-Control-Allow-Origin", "*");              // Allow any website to access
+  res.header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");  // Allowed request methods
+  res.header("Access-Control-Allow-Headers", "Origin, X-Requested-With, Content-Type, Accept"); // Allowed headers
+  next(); // Move to the next middleware function
 });
 
-// Create a model to interact with the 'movies' collection
+
+// Configure body-parser to handle URL-encoded form data
+app.use(bodyParser.urlencoded({ extended: true }));
+
+// Configure body-parser to handle JSON request bodies
+app.use(bodyParser.json());
+
+
+// Connect Mongoose to the MongoDB Atlas database using the connection string
+mongoose.connect(
+  'mongodb+srv://admin:admin@cluster1.tzalbhg.mongodb.net/?appName=Cluster1'
+);
+
+// Create a schema describing what each movie document will contain
+const movieSchema = new mongoose.Schema({
+  title: String,  // Movie title
+  year: String,   // Release year
+  poster: String  // Poster image URL
+});
+
+// Create a Mongoose model based on the schema to interact with the "Movie" collection
 const movieModel = mongoose.model('Movie', movieSchema);
 
-// ========== ROUTES ==========
-
-// Root route for testing server connection
+// Create a simple route to test if the server is running
 app.get('/', (req, res) => {
-  res.send('Hello World');
+  res.send('Hello World'); // Send a test response
 });
 
-// GET — Retrieve all movies from the database
+
+// Handle GET request to retrieve ALL movies from the database
 app.get('/api/movies', async (req, res) => {
-  // Query the database for all movie documents
-  const movies = await movieModel.find({});
-  
-  // Send the movies back as JSON in a 'myArray' property
-  res.json({ myArray: movies });
+  try {
+    const movies = await movieModel.find({});    // Find all movie documents in MongoDB
+    res.json({ myArray: movies });               // Send movies inside a 'myArray' property
+  } catch (error) {
+    console.error("Error getting movies:", error); // Log any errors
+    res.status(500).json({ message: "Server error fetching movies" }); // Send error response
+  }
 });
 
-// POST — Add a new movie to the database
+
+// Handle POST request to create and save a NEW movie
 app.post('/api/movies', async (req, res) => {
-  // Extract movie data from the request body
-  const { title, year, poster } = req.body;
+  try {
+    const { title, year, poster } = req.body;         // Extract movie data from request body
 
-  // Create a new movie instance and save it to MongoDB
-  const newMovie = new movieModel({ title, year, poster });
-  await newMovie.save();
+    const newMovie = new movieModel({ title, year, poster }); // Create a new movie object
+    await newMovie.save();                               // Save new movie to MongoDB
 
-  console.log('Movie saved:', newMovie);
+    console.log('Movie saved:', newMovie);               // Log the saved movie
 
-  // Send success response back to the client
-  res.status(201).json({ 
-    message: 'Movie created successfully', 
-    movie: newMovie 
-  });
+    res.status(201).json({                                // Send success response
+      message: 'Movie created successfully',
+      movie: newMovie
+    });
+  } catch (error) {
+    console.error("Error creating movie:", error);         // Log errors
+    res.status(500).json({ message: "Server error creating movie" }); // Send error response
+  }
 });
 
-// GET — Retrieve a single movie by ID
+
+// Handle DELETE request to remove a movie using its MongoDB ID
+app.delete('/api/movie/:id', async (req, res) => {
+  console.log('Deleting movie with ID:', req.params.id);    // Log which movie is being deleted
+
+  try {
+    const movie = await movieModel.findByIdAndDelete(req.params.id); // Delete the movie by ID
+
+    if (!movie) {                                           // If no movie was found with that ID
+      return res.status(404).json({ message: "Movie not found" }); // Send not found response
+    }
+
+    res.status(200).json({                                  // Send success response
+      message: "Movie deleted successfully",
+      movie: movie
+    });
+  } catch (error) {
+    console.error("Error deleting movie:", error);          // Log deletion error
+    res.status(500).json({ message: "Server error deleting movie" }); // Error response
+  }
+});
+
+
+// Handle GET request to retrieve ONE movie by its ID
 app.get('/api/movie/:id', async (req, res) => {
-  // Find the movie by its unique MongoDB ID
-  let movie = await movieModel.findById({ _id: req.params.id });
-  res.send(movie);
+  try {
+    const movie = await movieModel.findById(req.params.id);   // Find movie by ID
+
+    if (!movie) {                                             // If no movie found
+      return res.status(404).json({ message: "Movie not found" }); // Send not found message
+    }
+
+    res.json(movie);                                          // Send movie back to the client
+  } catch (error) {
+    console.error("Error fetching movie:", error);            // Log errors
+    res.status(500).json({ message: "Server error fetching movie" }); // Error response
+  }
 });
 
-// PUT — Update an existing movie by ID
+
+// Handle PUT request to update an existing movie by ID
 app.put('/api/movie/:id', async (req, res) => {
-  // Update movie data and return the updated movie ('new: true')
-  let movie = await movieModel.findByIdAndUpdate(
-    req.params.id,
-    req.body,
-    { new: true }
-  );
-  
-  res.json(movie);
+  try {
+    const movie = await movieModel.findByIdAndUpdate(        // Find and update movie
+      req.params.id,                                         // Movie ID
+      req.body,                                              // Updated fields
+      { new: true }                                          // Return updated movie instead of old one
+    );
+
+    if (!movie) {                                            // If movie wasn't found
+      return res.status(404).json({ message: "Movie not found" }); // Send not found response
+    }
+
+    res.json(movie);                                         // Send updated movie back to the client
+  } catch (error) {
+    console.error("Error updating movie:", error);           // Log errors
+    res.status(500).json({ message: "Server error updating movie" }); // Error response
+  }
 });
 
-// Start the server and listen on the specified port
+
+// Start the server and listen for incoming requests on the chosen port
 app.listen(port, () => {
-  console.log(`Server is running on http://localhost:${port}`);
+  console.log(`Server is running on http://localhost:${port}`); // Log server start message
 });
